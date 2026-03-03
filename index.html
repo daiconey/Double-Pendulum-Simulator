@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>カオス・三重振り子シミュレーター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #0f172a; /* Tailwind slate-900 */
+            color: #f8fafc;
+            overflow: hidden; /* スクロール防止 */
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        
+        /* スライダーのカスタマイズ */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 2px;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+<body class="flex flex-col md:flex-row h-screen">
+
+    <!-- メインキャンバスエリア -->
+    <div class="flex-1 relative flex flex-col w-full h-1/2 md:h-full">
+        <!-- ヘッダー -->
+        <header class="absolute top-0 left-0 right-0 p-4 z-10 pointer-events-none">
+            <h1 id="mainTitle" class="text-2xl md:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500 drop-shadow-lg">
+                究極のカオス：三重振り子
+            </h1>
+            <p id="subTitle" class="text-sm md:text-base text-cyan-200 mt-1 drop-shadow font-bold">さらに予測不能な深淵の世界へ</p>
+        </header>
+
+        <!-- キャンバス -->
+        <div id="canvas-container" class="flex-1 w-full h-full relative cursor-crosshair">
+            <canvas id="simCanvas" class="absolute inset-0 w-full h-full"></canvas>
+        </div>
+
+        <!-- 教育用ポップアップ -->
+        <div id="infoPopup" class="hidden absolute bottom-4 left-4 right-4 md:right-auto md:w-[450px] glass-panel p-5 rounded-2xl shadow-2xl z-10 transition-transform transform translate-y-0 text-sm md:text-base">
+            <button id="btnCloseInfo" class="absolute top-4 right-4 text-gray-400 hover:text-white text-lg">
+                ✕
+            </button>
+            <h2 class="text-lg font-bold text-yellow-400 mb-2 flex items-center">
+                <span class="text-2xl mr-2">🦋</span> 究極のバタフライ効果
+            </h2>
+            <p class="text-gray-300 mb-3 leading-relaxed">
+                二重振り子でさえカオス（予測不能）でしたが、おもりを3つにした<strong>「三重振り子」</strong>は、計算量が跳ね上がり、さらに凄まじい軌道を描きます。
+            </p>
+            <p class="text-gray-300 leading-relaxed">
+                右側の<span class="text-cyan-400 font-bold">「バタフライ効果を体験」</span>ボタンを押してみてください。<br>
+                開始角度が<span class="text-yellow-300 font-bold">「わずか0.001度」</span>違うだけで、二重振り子よりもさらに早く、そして激しく2つの軌道が分かれていく様子が観察できます！
+            </p>
+        </div>
+    </div>
+
+    <!-- コントロールパネル -->
+    <div class="w-full md:w-80 bg-slate-800 p-6 overflow-y-auto flex flex-col gap-6 shadow-[-10px_0_20px_rgba(0,0,0,0.5)] z-20 md:h-full h-1/2 border-t md:border-t-0 md:border-l border-slate-700">
+        
+        <div class="flex flex-col gap-3">
+            <button id="btnButterfly" class="w-full py-3 bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-400 hover:to-purple-500 text-white font-bold rounded-xl shadow-[0_0_15px_rgba(236,72,153,0.5)] transition-all transform hover:scale-105 active:scale-95">
+                🦋 バタフライ効果を体験
+            </button>
+            <div class="flex gap-2">
+                <button id="btnPlayPause" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-lg transition-colors border border-slate-600">
+                    ⏸ 一時停止
+                </button>
+                <button id="btnReset" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-lg transition-colors border border-slate-600">
+                    🔄 リセット
+                </button>
+            </div>
+            <button id="btnClearTrail" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-gray-300 text-sm font-bold rounded-lg transition-colors border border-slate-600">
+                ✨ 軌跡を消去
+            </button>
+            <button id="btnToggleInfo" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-gray-300 text-sm font-bold rounded-lg transition-colors border border-slate-600">
+                📖 解説を表示
+            </button>
+        </div>
+
+        <div class="bg-slate-900/50 p-4 rounded-xl border border-slate-700 flex flex-col gap-4">
+            <!-- モード切替 -->
+            <div class="flex gap-2 border-b border-slate-700 pb-4">
+                <button id="btnModeDouble" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-gray-300 font-bold rounded-lg transition-colors border border-slate-600">二重振り子</button>
+                <button id="btnModeTriple" class="flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition-colors border border-indigo-500">三重振り子</button>
+            </div>
+
+            <h3 class="text-cyan-400 font-bold text-sm border-b border-slate-700 pb-2">物理パラメータ設定</h3>
+            
+            <!-- 上の振り子 -->
+            <div>
+                <div class="flex justify-between text-xs text-gray-400 mb-1">
+                    <span>第1の紐の長さ (L1)</span>
+                    <span id="valL1">90</span>
+                </div>
+                <input type="range" id="sliderL1" min="30" max="150" value="90">
+            </div>
+            <div>
+                <div class="flex justify-between text-xs text-gray-400 mb-1">
+                    <span>第1のおもり質量 (m1)</span>
+                    <span id="valM1">20</span>
+                </div>
+                <input type="range" id="sliderM1" min="1" max="50" value="20">
+            </div>
+
+            <!-- 真ん中の振り子 -->
+            <div class="mt-2">
+                <div class="flex justify-between text-xs text-gray-400 mb-1">
+                    <span>第2の紐の長さ (L2)</span>
+                    <span id="valL2">90</span>
+                </div>
+                <input type="range" id="sliderL2" min="30" max="150" value="90">
+            </div>
+            <div>
+                <div class="flex justify-between text-xs text-gray-400 mb-1">
+                    <span>第2のおもり質量 (m2)</span>
+                    <span id="valM2">20</span>
+                </div>
+                <input type="range" id="sliderM2" min="1" max="50" value="20">
+            </div>
+
+            <!-- 下の振り子 -->
+            <div id="panelPendulum3" class="block">
+                <div class="mt-2">
+                    <div class="flex justify-between text-xs text-gray-400 mb-1">
+                        <span>第3の紐の長さ (L3)</span>
+                        <span id="valL3">90</span>
+                    </div>
+                    <input type="range" id="sliderL3" min="30" max="150" value="90">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs text-gray-400 mb-1">
+                        <span>第3のおもり質量 (m3)</span>
+                        <span id="valM3">20</span>
+                    </div>
+                    <input type="range" id="sliderM3" min="1" max="50" value="20">
+                </div>
+            </div>
+
+            <!-- 重力 -->
+            <div class="mt-2">
+                <div class="flex justify-between text-xs text-gray-400 mb-1">
+                    <span>重力加速度 (g)</span>
+                    <span id="valG">9.8</span>
+                </div>
+                <input type="range" id="sliderG" min="1.0" max="20.0" step="0.1" value="9.8">
+            </div>
+        </div>
+        
+        <div class="text-xs text-slate-400 mt-auto pt-4 text-center">
+            物理法則：行列による方程式の逆解法とルンゲ＝クッタ法(RK4)を用いて数値積分しています。
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 三重振り子のカオスシミュレーション
+         * 運動方程式を3x3行列の逆行列計算を用いて汎用的に解くアプローチ
+         */
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvas-container');
+
+        // UI要素
+        const ui = {
+            mainTitle: document.getElementById('mainTitle'),
+            subTitle: document.getElementById('subTitle'),
+            btnModeDouble: document.getElementById('btnModeDouble'),
+            btnModeTriple: document.getElementById('btnModeTriple'),
+            panelPendulum3: document.getElementById('panelPendulum3'),
+            btnButterfly: document.getElementById('btnButterfly'),
+            btnPlayPause: document.getElementById('btnPlayPause'),
+            btnReset: document.getElementById('btnReset'),
+            btnClearTrail: document.getElementById('btnClearTrail'),
+            btnToggleInfo: document.getElementById('btnToggleInfo'),
+            btnCloseInfo: document.getElementById('btnCloseInfo'),
+            infoPopup: document.getElementById('infoPopup'),
+            sliders: {
+                L1: document.getElementById('sliderL1'),
+                M1: document.getElementById('sliderM1'),
+                L2: document.getElementById('sliderL2'),
+                M2: document.getElementById('sliderM2'),
+                L3: document.getElementById('sliderL3'),
+                M3: document.getElementById('sliderM3'),
+                G: document.getElementById('sliderG')
+            },
+            vals: {
+                L1: document.getElementById('valL1'),
+                M1: document.getElementById('valM1'),
+                L2: document.getElementById('valL2'),
+                M2: document.getElementById('valM2'),
+                L3: document.getElementById('valL3'),
+                M3: document.getElementById('valM3'),
+                G: document.getElementById('valG')
+            }
+        };
+
+        // シミュレーションの共通パラメータ
+        let params = {
+            L1: 90, m1: 20,
+            L2: 90, m2: 20,
+            L3: 90, m3: 20,
+            g: 9.8,
+            cx: 0, cy: 0 // キャンバス中心(リサイズ時に計算)
+        };
+
+        // 状態管理
+        let pendulumMode = 'triple'; // 'double' or 'triple'
+        let currentSpawnMode = 'single';
+        let isPaused = false;
+        let animationId;
+        let pendulums = []; 
+        const TRAIL_LENGTH = 10000; // 軌跡の長さ
+        
+        // 振り子クラス
+        class Pendulum {
+            constructor(a1, a2, a3, color, isGhost = false) {
+                this.a1 = a1; // 上の振り子の角度
+                this.a2 = a2; // 真ん中の振り子の角度
+                this.a3 = a3; // 下の振り子の角度
+                this.v1 = 0; // 角速度
+                this.v2 = 0;
+                this.v3 = 0;
+                this.color = color;
+                this.trail = [];
+                this.isGhost = isGhost;
+            }
+
+            // 二重振り子用の角加速度計算
+            getAccelerationsDouble(a1, a2, v1, v2) {
+                const {L1, m1, L2, m2, g} = params;
+                const delta = a1 - a2;
+                const den1 = L1 * (2*m1 + m2 - m2 * Math.cos(2*a1 - 2*a2));
+                const den2 = L2 * (2*m1 + m2 - m2 * Math.cos(2*a1 - 2*a2));
+
+                const num1 = -g * (2*m1 + m2) * Math.sin(a1) 
+                           - m2 * g * Math.sin(a1 - 2*a2) 
+                           - 2 * Math.sin(delta) * m2 * (v2*v2 * L2 + v1*v1 * L1 * Math.cos(delta));
+                const a1_a = num1 / den1;
+
+                const num2 = 2 * Math.sin(delta) * (
+                             v1*v1 * L1 * (m1 + m2) 
+                           + g * (m1 + m2) * Math.cos(a1) 
+                           + v2*v2 * L2 * m2 * Math.cos(delta)
+                );
+                const a2_a = num2 / den2;
+
+                return { a1: a1_a, a2: a2_a };
+            }
+
+            // 二重振り子用 RK4
+            updateDouble(dt) {
+                const s = { a1: this.a1, a2: this.a2, v1: this.v1, v2: this.v2 };
+                const acc1 = this.getAccelerationsDouble(s.a1, s.a2, s.v1, s.v2);
+                const k1 = { a1: s.v1, a2: s.v2, v1: acc1.a1, v2: acc1.a2 };
+
+                const acc2 = this.getAccelerationsDouble(s.a1 + k1.a1 * dt/2, s.a2 + k1.a2 * dt/2, s.v1 + k1.v1 * dt/2, s.v2 + k1.v2 * dt/2);
+                const k2 = { a1: s.v1 + k1.v1 * dt/2, a2: s.v2 + k1.v2 * dt/2, v1: acc2.a1, v2: acc2.a2 };
+
+                const acc3 = this.getAccelerationsDouble(s.a1 + k2.a1 * dt/2, s.a2 + k2.a2 * dt/2, s.v1 + k2.v1 * dt/2, s.v2 + k2.v2 * dt/2);
+                const k3 = { a1: s.v1 + k2.v1 * dt/2, a2: s.v2 + k2.v2 * dt/2, v1: acc3.a1, v2: acc3.a2 };
+
+                const acc4 = this.getAccelerationsDouble(s.a1 + k3.a1 * dt, s.a2 + k3.a2 * dt, s.v1 + k3.v1 * dt, s.v2 + k3.v2 * dt);
+                const k4 = { a1: s.v1 + k3.v1 * dt, a2: s.v2 + k3.v2 * dt, v1: acc4.a1, v2: acc4.a2 };
+
+                this.a1 += (k1.a1 + 2*k2.a1 + 2*k3.a1 + k4.a1) * dt / 6;
+                this.a2 += (k1.a2 + 2*k2.a2 + 2*k3.a2 + k4.a2) * dt / 6;
+                this.v1 += (k1.v1 + 2*k2.v1 + 2*k3.v1 + k4.v1) * dt / 6;
+                this.v2 += (k1.v2 + 2*k2.v2 + 2*k3.v2 + k4.v2) * dt / 6;
+
+                this.v1 *= 0.9995;
+                this.v2 *= 0.9995;
+
+                const x1 = params.L1 * Math.sin(this.a1);
+                const y1 = params.L1 * Math.cos(this.a1);
+                const x2 = x1 + params.L2 * Math.sin(this.a2);
+                const y2 = y1 + params.L2 * Math.cos(this.a2);
+
+                this.trail.push({x: x2, y: y2});
+                if(this.trail.length > TRAIL_LENGTH) {
+                    this.trail.shift();
+                }
+            }
+
+            // ラグランジュ力学から導出された三重振り子の角加速度の計算
+            // 行列方程式 M * a = F を解く (a = M^-1 * F)
+            getAccelerations(a1, a2, a3, v1, v2, v3) {
+                const {L1, m1, L2, m2, L3, m3, g} = params;
+                
+                // 質量の合成
+                const M1 = m1 + m2 + m3;
+                const M2 = m2 + m3;
+                const M3 = m3;
+
+                // 角度の差
+                const d12 = a1 - a2;
+                const d13 = a1 - a3;
+                const d23 = a2 - a3;
+
+                // 質量行列 M (対称行列 3x3)
+                const m11 = M1 * L1 * L1;
+                const m22 = M2 * L2 * L2;
+                const m33 = M3 * L3 * L3;
+                const m12 = M2 * L1 * L2 * Math.cos(d12);
+                const m13 = M3 * L1 * L3 * Math.cos(d13);
+                const m23 = M3 * L2 * L3 * Math.cos(d23);
+
+                // コリオリ力、遠心力、重力ベクトル F
+                const f1 = - M1 * g * L1 * Math.sin(a1)
+                           - M2 * L1 * L2 * v2 * v2 * Math.sin(d12)
+                           - M3 * L1 * L3 * v3 * v3 * Math.sin(d13);
+                const f2 = - M2 * g * L2 * Math.sin(a2)
+                           + M2 * L1 * L2 * v1 * v1 * Math.sin(d12)
+                           - M3 * L2 * L3 * v3 * v3 * Math.sin(d23);
+                const f3 = - M3 * g * L3 * Math.sin(a3)
+                           + M3 * L1 * L3 * v1 * v1 * Math.sin(d13)
+                           + M3 * L2 * L3 * v2 * v2 * Math.sin(d23);
+
+                // 3x3対称行列の逆行列を余因子から求める (Cramerの公式)
+                const A = m22 * m33 - m23 * m23;
+                const B = m13 * m23 - m12 * m33;
+                const C = m12 * m23 - m13 * m22;
+                const D = m11 * m33 - m13 * m13;
+                const E = m12 * m13 - m11 * m23;
+                const F_mat = m11 * m22 - m12 * m12;
+
+                // 行列式
+                const det = m11 * A + m12 * B + m13 * C;
+
+                // 角加速度を算出 (逆行列 * F)
+                const a1_a = (A * f1 + B * f2 + C * f3) / det;
+                const a2_a = (B * f1 + D * f2 + E * f3) / det;
+                const a3_a = (C * f1 + E * f2 + F_mat * f3) / det;
+
+                return { a1: a1_a, a2: a2_a, a3: a3_a };
+            }
+
+            // ルンゲ＝クッタ法 (RK4) による高精度な数値積分
+            update(dt) {
+                if (pendulumMode === 'double') {
+                    this.updateDouble(dt);
+                    return;
+                }
+                const s = { a1: this.a1, a2: this.a2, a3: this.a3, v1: this.v1, v2: this.v2, v3: this.v3 };
+                
+                // k1
+                const acc1 = this.getAccelerations(s.a1, s.a2, s.a3, s.v1, s.v2, s.v3);
+                const k1 = { a1: s.v1, a2: s.v2, a3: s.v3, v1: acc1.a1, v2: acc1.a2, v3: acc1.a3 };
+
+                // k2
+                const acc2 = this.getAccelerations(
+                    s.a1 + k1.a1 * dt/2, s.a2 + k1.a2 * dt/2, s.a3 + k1.a3 * dt/2,
+                    s.v1 + k1.v1 * dt/2, s.v2 + k1.v2 * dt/2, s.v3 + k1.v3 * dt/2
+                );
+                const k2 = { a1: s.v1 + k1.v1 * dt/2, a2: s.v2 + k1.v2 * dt/2, a3: s.v3 + k1.v3 * dt/2, 
+                             v1: acc2.a1, v2: acc2.a2, v3: acc2.a3 };
+
+                // k3
+                const acc3 = this.getAccelerations(
+                    s.a1 + k2.a1 * dt/2, s.a2 + k2.a2 * dt/2, s.a3 + k2.a3 * dt/2,
+                    s.v1 + k2.v1 * dt/2, s.v2 + k2.v2 * dt/2, s.v3 + k2.v3 * dt/2
+                );
+                const k3 = { a1: s.v1 + k2.v1 * dt/2, a2: s.v2 + k2.v2 * dt/2, a3: s.v3 + k2.v3 * dt/2, 
+                             v1: acc3.a1, v2: acc3.a2, v3: acc3.a3 };
+
+                // k4
+                const acc4 = this.getAccelerations(
+                    s.a1 + k3.a1 * dt, s.a2 + k3.a2 * dt, s.a3 + k3.a3 * dt,
+                    s.v1 + k3.v1 * dt, s.v2 + k3.v2 * dt, s.v3 + k3.v3 * dt
+                );
+                const k4 = { a1: s.v1 + k3.v1 * dt, a2: s.v2 + k3.v2 * dt, a3: s.v3 + k3.v3 * dt, 
+                             v1: acc4.a1, v2: acc4.a2, v3: acc4.a3 };
+
+                // 更新
+                this.a1 += (k1.a1 + 2*k2.a1 + 2*k3.a1 + k4.a1) * dt / 6;
+                this.a2 += (k1.a2 + 2*k2.a2 + 2*k3.a2 + k4.a2) * dt / 6;
+                this.a3 += (k1.a3 + 2*k2.a3 + 2*k3.a3 + k4.a3) * dt / 6;
+                this.v1 += (k1.v1 + 2*k2.v1 + 2*k3.v1 + k4.v1) * dt / 6;
+                this.v2 += (k1.v2 + 2*k2.v2 + 2*k3.v2 + k4.v2) * dt / 6;
+                this.v3 += (k1.v3 + 2*k2.v3 + 2*k3.v3 + k4.v3) * dt / 6;
+
+                // わずかな空気抵抗（長時間の安定性を保つため）
+                this.v1 *= 0.9995;
+                this.v2 *= 0.9995;
+                this.v3 *= 0.9995;
+
+                // 座標の計算
+                const x1 = params.L1 * Math.sin(this.a1);
+                const y1 = params.L1 * Math.cos(this.a1);
+                const x2 = x1 + params.L2 * Math.sin(this.a2);
+                const y2 = y1 + params.L2 * Math.cos(this.a2);
+                const x3 = x2 + params.L3 * Math.sin(this.a3);
+                const y3 = y2 + params.L3 * Math.cos(this.a3);
+
+                // 最下部の重りの軌跡を保存
+                this.trail.push({x: x3, y: y3});
+                if(this.trail.length > TRAIL_LENGTH) {
+                    this.trail.shift();
+                }
+            }
+        }
+
+        // リサイズ処理
+        function resizeCanvas() {
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            // 支点を上部中央やや上に設定
+            params.cx = canvas.width / 2;
+            params.cy = canvas.height * 0.35; 
+            
+            // 画面サイズに合わせて長さを自動スケール（3つ分入るように）
+            const maxL = Math.min(canvas.width, canvas.height) * 0.15;
+            if(params.L1 > maxL) {
+                ui.sliders.L1.value = maxL;
+                ui.sliders.L2.value = maxL;
+                ui.sliders.L3.value = maxL;
+                updateParams();
+            }
+        }
+
+        // UIからパラメータを更新
+        function updateParams() {
+            params.L1 = parseFloat(ui.sliders.L1.value);
+            params.m1 = parseFloat(ui.sliders.M1.value);
+            params.L2 = parseFloat(ui.sliders.L2.value);
+            params.m2 = parseFloat(ui.sliders.M2.value);
+            params.L3 = parseFloat(ui.sliders.L3.value);
+            params.m3 = parseFloat(ui.sliders.M3.value);
+            params.g = parseFloat(ui.sliders.G.value);
+
+            ui.vals.L1.innerText = params.L1;
+            ui.vals.M1.innerText = params.m1;
+            ui.vals.L2.innerText = params.L2;
+            ui.vals.M2.innerText = params.m2;
+            ui.vals.L3.innerText = params.L3;
+            ui.vals.M3.innerText = params.m3;
+            ui.vals.G.innerText = params.g.toFixed(1);
+        }
+
+        // スライダーイベントの登録
+        Object.keys(ui.sliders).forEach(key => {
+            ui.sliders[key].addEventListener('input', () => {
+                updateParams();
+                // 長さが変わったら軌跡はリセットしたほうが綺麗
+                if(key.startsWith('L')) {
+                    pendulums.forEach(p => p.trail = []);
+                }
+            });
+        });
+
+        // 描画関数
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 支点の描画
+            ctx.beginPath();
+            ctx.arc(params.cx, params.cy, 6, 0, Math.PI*2);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fill();
+
+            // 軌跡の描画 (背景のネオン効果)
+            ctx.globalCompositeOperation = 'screen';
+            pendulums.forEach(p => {
+                if(p.trail.length < 2) return;
+                ctx.beginPath();
+                ctx.moveTo(params.cx + p.trail[0].x, params.cy + p.trail[0].y);
+                for(let i=1; i<p.trail.length; i++) {
+                    ctx.lineTo(params.cx + p.trail[i].x, params.cy + p.trail[i].y);
+                }
+                ctx.strokeStyle = p.color;
+                ctx.lineWidth = 2;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = p.color;
+                
+                // グラデーションで古い軌跡を透明に
+                ctx.globalAlpha = 0.8;
+                ctx.stroke();
+                ctx.shadowBlur = 0; // リセット
+            });
+            ctx.globalAlpha = 1.0;
+            ctx.globalCompositeOperation = 'source-over';
+
+            // 振り子本体の描画
+            pendulums.forEach((p, index) => {
+                const x1 = params.cx + params.L1 * Math.sin(p.a1);
+                const y1 = params.cy + params.L1 * Math.cos(p.a1);
+                const x2 = x1 + params.L2 * Math.sin(p.a2);
+                const y2 = y1 + params.L2 * Math.cos(p.a2);
+                const x3 = x2 + params.L3 * Math.sin(p.a3);
+                const y3 = y2 + params.L3 * Math.cos(p.a3);
+
+                // 線の描画
+                ctx.beginPath();
+                ctx.moveTo(params.cx, params.cy);
+                ctx.lineTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                if (pendulumMode === 'triple') {
+                    ctx.lineTo(x3, y3);
+                }
+                ctx.strokeStyle = p.isGhost ? 'rgba(255,255,255,0.3)' : '#94a3b8';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // 第1のおもり
+                ctx.beginPath();
+                ctx.arc(x1, y1, Math.max(4, Math.sqrt(params.m1)*1.5), 0, Math.PI*2);
+                ctx.fillStyle = p.isGhost ? p.color : '#38bdf8'; // Cyan
+                ctx.fill();
+
+                // 第2のおもり
+                ctx.beginPath();
+                ctx.arc(x2, y2, Math.max(4, Math.sqrt(params.m2)*1.5), 0, Math.PI*2);
+                ctx.fillStyle = (pendulumMode === 'double') ? p.color : (p.isGhost ? p.color : '#a855f7');
+                ctx.fill();
+
+                // 第3のおもり
+                if (pendulumMode === 'triple') {
+                    ctx.beginPath();
+                    ctx.arc(x3, y3, Math.max(4, Math.sqrt(params.m3)*1.5), 0, Math.PI*2);
+                    ctx.fillStyle = p.color;
+                    ctx.fill();
+                }
+            });
+        }
+
+        // メインループ
+        function animate() {
+            if (!isPaused) {
+                // 三重振り子は計算が暴走しやすいため、サブステップを少し増やして安定させます
+                const subSteps = 12;
+                const dt = 0.04; 
+                for(let i=0; i<subSteps; i++){
+                    pendulums.forEach(p => p.update(dt));
+                }
+            }
+            draw();
+            animationId = requestAnimationFrame(animate);
+        }
+
+        // 初期化・リセット処理
+        function resetSimulation(mode = 'single') {
+            currentSpawnMode = mode;
+            pendulums = [];
+            // 初期角度 (ほぼ真上からスタートさせ、勢いよく回転させる)
+            const initA1 = Math.PI - 0.1;
+            const initA2 = Math.PI - 0.1;
+            const initA3 = Math.PI - 0.1;
+
+            if (mode === 'single') {
+                // 通常モード: 1つの振り子 (シアン色)
+                pendulums.push(new Pendulum(initA1, initA2, initA3, '#06b6d4'));
+            } else if (mode === 'butterfly') {
+                // バタフライモード: 2つの振り子
+                // 1つ目 (シアン)
+                pendulums.push(new Pendulum(initA1, initA2, initA3, '#06b6d4'));
+                // 2つ目 (ピンク) - a1の角度を 0.001度 (約0.000017ラジアン) だけずらす
+                pendulums.push(new Pendulum(initA1 + 0.000017, initA2, initA3, '#ec4899', true));
+            }
+            
+            if (isPaused) {
+                draw(); // 停止中でも描画を更新
+            }
+        }
+
+        // ボタンイベント
+        ui.btnReset.addEventListener('click', () => {
+            resetSimulation('single');
+            if(isPaused) {
+                isPaused = false;
+                ui.btnPlayPause.innerText = '⏸ 一時停止';
+            }
+        });
+
+        ui.btnButterfly.addEventListener('click', () => {
+            resetSimulation('butterfly');
+            if(isPaused) {
+                isPaused = false;
+                ui.btnPlayPause.innerText = '⏸ 一時停止';
+            }
+            // ボタンを光らせるエフェクト
+            ui.btnButterfly.classList.add('scale-110');
+            setTimeout(() => ui.btnButterfly.classList.remove('scale-110'), 200);
+        });
+
+        ui.btnPlayPause.addEventListener('click', () => {
+            isPaused = !isPaused;
+            ui.btnPlayPause.innerText = isPaused ? '▶️ 再生' : '⏸ 一時停止';
+            ui.btnPlayPause.classList.toggle('bg-green-600', isPaused);
+            ui.btnPlayPause.classList.toggle('bg-slate-700', !isPaused);
+        });
+
+        ui.btnClearTrail.addEventListener('click', () => {
+            pendulums.forEach(p => p.trail = []);
+            if(isPaused) draw();
+        });
+
+        ui.btnToggleInfo.addEventListener('click', () => {
+            ui.infoPopup.classList.toggle('hidden');
+            const isHidden = ui.infoPopup.classList.contains('hidden');
+            ui.btnToggleInfo.innerText = isHidden ? '📖 解説を表示' : '📖 解説を隠す';
+        });
+
+        ui.btnCloseInfo.addEventListener('click', () => {
+            ui.infoPopup.classList.add('hidden');
+            ui.btnToggleInfo.innerText = '📖 解説を表示';
+        });
+
+        ui.btnModeDouble.addEventListener('click', () => {
+            pendulumMode = 'double';
+            ui.btnModeDouble.className = "flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition-colors border border-indigo-500";
+            ui.btnModeTriple.className = "flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-gray-300 font-bold rounded-lg transition-colors border border-slate-600";
+            ui.panelPendulum3.style.display = 'none';
+            ui.mainTitle.innerText = "予測不能な芸術：二重振り子";
+            ui.subTitle.innerText = "高校物理の先にある「カオス」の世界へようこそ";
+            resetSimulation(currentSpawnMode);
+        });
+
+        ui.btnModeTriple.addEventListener('click', () => {
+            pendulumMode = 'triple';
+            ui.btnModeTriple.className = "flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition-colors border border-indigo-500";
+            ui.btnModeDouble.className = "flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-gray-300 font-bold rounded-lg transition-colors border border-slate-600";
+            ui.panelPendulum3.style.display = 'block';
+            ui.mainTitle.innerText = "究極のカオス：三重振り子";
+            ui.subTitle.innerText = "さらに予測不能な深淵の世界へ";
+            resetSimulation(currentSpawnMode);
+        });
+
+        // 初期設定と起動
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            if(isPaused) draw();
+        });
+        
+        // 起動
+        updateParams();
+        resizeCanvas();
+        resetSimulation('single');
+        animate();
+
+    </script>
+</body>
+</html>
